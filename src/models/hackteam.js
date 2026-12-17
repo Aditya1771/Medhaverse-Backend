@@ -27,7 +27,8 @@ const teamSchema = new Schema({
     }
 }, { timestamps: true });
 
-teamSchema.index({ hackathonId: 1 });
+teamSchema.index({ hackathonId: 1, members: 1 });
+teamSchema.index({ hackathonId: 1, leader: 1 });
 const Team = mongoose.model("team", teamSchema);
 
 module.exports = Team;

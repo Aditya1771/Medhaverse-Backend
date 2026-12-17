@@ -1,12 +1,20 @@
-
 const mongoose = require("mongoose");   
 const { Schema } = mongoose;
+const invalidateContestCache = require("../utils/contestCache");
 
 const problemSchema = new Schema({  
     title: {
         type: String,
-        required: true
+        required: true,
+        trim: true
     },  
+    problemCode: {
+        type: String,
+        required: true,
+        unique: true,
+        uppercase: true,
+        trim: true
+    },
     description: {
         type: String,
         required: true
@@ -20,6 +28,18 @@ const problemSchema = new Schema({
         type: [String],
         required: true
     },
+    category: {
+        type: String,
+        enum: ["DSA", "SQL", "System Design", "Concurrency", "Math", "Other"],
+        default: "DSA"
+    },
+    companies: { type: [String], default: [] },
+    constraints: { type: [String], default: [] },
+    timeLimit: { type: Number, default: 2, min: 0.5, max: 30 },
+    memoryLimit: { type: Number, default: 256, min: 16, max: 1024 },
+    totalSubmissions: { type: Number, default: 0 },
+    totalAccepted: { type: Number, default: 0 },
+    acceptanceRate: { type: Number, default: 0 },
     visibleTestCases: [
         {
             input: {
@@ -79,10 +99,32 @@ const problemSchema = new Schema({
         type: mongoose.Schema.Types.ObjectId,
         ref: "User",
         required: true
+    },
+
+    executionLimits: {
+        type: Object,
+        default: {}
+    },
+
+    analytics: {
+        type: Object,
+        default: {}
+    },
+
+    validation: {
+        type: Object,
+        default: {}
     }
 
 }, { timestamps: true }
 );
+
+// --- High-Performance System Design Indexes ---
+problemSchema.index({ difficulty: 1, category: 1 });
+problemSchema.index({ tags: 1 });
+problemSchema.index({ problemCreator: 1 });
+problemSchema.index({ totalAccepted: -1 });
+problemSchema.index({ createdAt: -1 });
 
 problemSchema.post("findOneAndDelete", async function (problem) {
     if (problem) {
@@ -105,10 +147,19 @@ problemSchema.post("findOneAndDelete", async function (problem) {
         // 3. Delete all submissions related to this problem
         await mongoose.model("submissions").deleteMany({ problemId: problem._id });
 
-        // 4. Remove from any Contests to prevent broken references
-        await mongoose.model("contest").updateMany(
+        // Remove the problem from contests and invalidate their cached views.
+        const contests = mongoose.model("contest");
+        const affectedContests = await contests.find(
+            { "problems.problemId": problem._id }
+        ).select("_id").lean();
+
+        await contests.updateMany(
             { "problems.problemId": problem._id },
             { $pull: { problems: { problemId: problem._id } } }
+        );
+
+        await invalidateContestCache(
+            affectedContests.map(contest => contest._id)
         );
     }
 });

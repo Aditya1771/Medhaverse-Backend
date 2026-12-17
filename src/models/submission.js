@@ -1,91 +1,203 @@
-const mongoose = require('mongoose');
+
+const mongoose = require("mongoose");
 const Schema = mongoose.Schema;
 
-const submissionSchema = new Schema({
-  userId: {
-    type: Schema.Types.ObjectId,
-    ref: 'user',
-    required: true
-  },
-  problemId: {
-    type: Schema.Types.ObjectId,
-    ref: 'problem',
-    required: true
-  },
-  code: {
-    type: String,
-    required: true
-  },
-  language: {
-    type: String,
-    required: true,
-    enum: ['javascript', 'c++', 'java'] 
-  },
-  status: {
-    type: String,
-    enum: ['pending', 'accepted', 'wrong', 'error', 'time limit exceeded', 'memory limit exceeded'],
-    default: 'pending'
-  },
-  runtime: {
-    type: Number,  // milliseconds
-    default: 0
-  },
-  memory: {
-    type: Number,  // kB
-    default: 0
-  },
-   contestId: {
-    type: Schema.Types.ObjectId,
-    ref: 'contest',
-    default: null // Null if it's a practice submission
-  },
-  score: { 
-    type: Number, 
-    default: 0 
-  }, 
-  errorMessage: {
-    type: String,
-    default: ''
-  },
-  testCasesPassed: {
-    type: Number,
-    default: 0
-  },
-  testCasesTotal: {  // Recommended addition
-    type: Number,
-    default: 0
-  },
-  // ... (Keep your existing fields) ...
-  contestId: {
-    type: Schema.Types.ObjectId,
-    ref: 'contest',
-    default: null 
-  },
-  pointsAwarded: { // To store contest-specific points
-    type: Number,
-    default: 0
-  }
+const caseResultSchema = new Schema({
+    index: {
+        type: Number,
+        min: 0
+    },
+    status: {
+        type: String,
+        maxlength: 100
+    },
+    statusId: Number,
+    passed: Boolean,
+    runtime: {
+        type: Number,
+        min: 0,
+        default: 0
+    },
+    memory: {
+        type: Number,
+        min: 0,
+        default: 0
+    },
+    stderr: {
+        type: String,
+        maxlength: 5000
+    },
+    stdout: {
+        type: String,
+        maxlength: 5000
+    }
+}, { _id: false });
 
-}, { 
-  timestamps: true
+
+const submissionSchema = new Schema({
+
+    userId: {
+        type: Schema.Types.ObjectId,
+        ref: "user",
+        required: true
+    },
+
+    problemId: {
+        type: Schema.Types.ObjectId,
+        ref: "problem",
+        required: true
+    },
+
+    code: {
+        type: String,
+        required: true
+    },
+
+    language: {
+        type: String,
+        required: true,
+        enum: ["javascript", "c++", "java"]
+    },
+
+    status: {
+        type: String,
+        enum: [
+            "pending",
+            "accepted",
+            "wrong",
+            "error",
+            "time limit exceeded",
+            "memory limit exceeded"
+        ],
+        default: "pending"
+    },
+
+    runtime: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
+
+    memory: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
+
+    contestId: {
+        type: Schema.Types.ObjectId,
+        ref: "contest",
+        default: null
+    },
+
+    score: {
+        type: Number,
+        default: 0,
+        min: 0
+    },
+
+    errorMessage: {
+        type: String,
+        default: "",
+        maxlength: 5000
+    },
+
+    testCasesPassed: {
+        type: Number,
+        default: 0,
+        min: 0,
+        validate: Number.isInteger
+    },
+
+    testCasesTotal: {
+        type: Number,
+        default: 0,
+        min: 0,
+        validate: Number.isInteger
+    },
+
+    pointsAwarded: {
+        type: Number,
+        default: 0,
+        min: 0,
+        validate: Number.isInteger
+    },
+
+    caseResults: {
+        type: [caseResultSchema],
+        default: [],
+        validate: {
+            validator: function (arr) {
+                return arr.length <= 1000;
+            },
+            message: "Too many test case results"
+        }
+    },
+
+    compileError: {
+        message: {
+            type: String,
+            maxlength: 5000
+        },
+        stderr: {
+            type: String,
+            maxlength: 5000
+        }
+    },
+
+    firstFailure: {
+        index: Number,
+        status: String,
+        statusLabel: String,
+        message: {
+            type: String,
+            maxlength: 5000
+        },
+        input: {
+            type: String,
+            maxlength: 5000
+        },
+        stderr: {
+            type: String,
+            maxlength: 5000
+        }
+    }
+
+}, {
+    timestamps: true
 });
 
-//Compound Index : ham userId and problemId pr indexing kr denge so inko search krna easy rhega and iska use v bhot hai 
-//inseat of (index: true) or (unique : true) we will do compound indexing isse memory bachega coz it takes 15% of total dataBase
 
-submissionSchema.index({userId:1,problemId:1}); //ascending order and for descending mark -1
-//isme userId pr ham range query kr skte but problemId pr nhi kr skte
-// a,b,c == a , ab ,abc pr ham indexing kr skte
+// Indexes
+
+// User's submissions for a particular problem
+submissionSchema.index({
+    userId: 1,
+    problemId: 1
+});
+
+// Contest leaderboard aggregation
+submissionSchema.index({
+    contestId: 1,
+    status: 1,
+    userId: 1,
+    problemId: 1
+});
+
+// User's contest submission history
+submissionSchema.index({
+    userId: 1,
+    contestId: 1,
+    createdAt: -1
+});
+
+// Contest submissions in chronological order
+submissionSchema.index({
+    contestId: 1,
+    createdAt: 1
+});
 
 
-// For Contest Leaderboards
-// This allows the DB to instantly find all successful submissions for a contest
-// and sort them by time (createdAt) to handle tie-breaking.
-submissionSchema.index({ contestId: 1, status: 1, createdAt: 1 });
-
-
-submissionSchema.index({ contestId: 1, status: 1 }); // index for leaderboard
-
-const Submission = mongoose.model('submissions',submissionSchema);
+const Submission = mongoose.model("submissions", submissionSchema);
 
 module.exports = Submission;
