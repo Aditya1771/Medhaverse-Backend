@@ -81,5 +81,12 @@ hackathonSchema.pre("save", async function () {
     // Note: No next() call here. Mongoose waits for the function to finish.
 });
 
+// Compound & Covered Indexes for high-throughput queries
+hackathonSchema.index({ startTime: -1 });
+hackathonSchema.index({ registrationDeadline: 1 });
+hackathonSchema.index({ organizer: 1 });
+hackathonSchema.index({ participants: 1 });
+hackathonSchema.index({ judges: 1 });
+
 const Hackathon = mongoose.model("hackathon", hackathonSchema);
 module.exports = Hackathon;

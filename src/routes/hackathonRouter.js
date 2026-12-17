@@ -81,9 +81,9 @@ hackathonRouter.get("/my-submission/:hackathonId", userMiddleware, getMySubmissi
 
 
 // --- JUDGING & RESULTS ROUTES ---
-// Judge a submission (Innovation, Complexity, UI scores)
-// Usually needs a judgeMiddleware, but can use adminMiddleware or custom logic
-hackathonRouter.post("/score/:submissionId", adminMiddleware, scoreSubmission);
+// Judge a submission (Innovation, Complexity, Presentation scores)
+// Authorized to assigned judges, organizer, or platform admin
+hackathonRouter.post("/score/:submissionId", userMiddleware, scoreSubmission);
 
 // Get the final rankings/leaderboard
 hackathonRouter.get("/leaderboard/:hackathonId", userMiddleware, getHackathonLeaderboard);

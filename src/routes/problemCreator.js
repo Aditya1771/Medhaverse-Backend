@@ -1,7 +1,17 @@
 const express = require("express");
 const adminMiddleware = require("../middleware/adminMiddleware");
 const problemRouter = express.Router();
-const {createProblem,updateProblem,deleteProblem,getProblemById,getAllProblems,solvedAllProblemsbyUser,submittedProblem} = require("../controllers/userProblem");
+const {
+  createProblem,
+  updateProblem,
+  deleteProblem,
+  getProblemById,
+  getAllProblems,
+  solvedAllProblemsbyUser,
+  submittedProblem,
+  getDailyChallenge,
+  getHomeDashboard
+} = require("../controllers/userProblem");
 const userMiddleware = require("../middleware/userMiddleware");
 
 
@@ -15,6 +25,10 @@ problemRouter.delete("/delete/:id",adminMiddleware,deleteProblem);
 
 
 // it is public route because anyone can see the problem statement and try to solve it
+
+// daily challenge & home dashboard summary
+problemRouter.get("/daily-challenge", userMiddleware, getDailyChallenge);
+problemRouter.get("/home-dashboard", userMiddleware, getHomeDashboard);
 
 // fetch
 problemRouter.get("/problemById/:id",userMiddleware,getProblemById);

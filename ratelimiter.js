@@ -1,29 +1,53 @@
 const redisClient = require('./src/config/redis');
 
+/**
+ * High-Performance Atomic Rate Limiter (Token/Cooldown Bucket)
+ * Uses Redis atomic `SET key value EX seconds NX` to eliminate check-then-set race conditions.
+ * Implements a fail-open strategy if Redis is temporarily unreachable so users are not blocked.
+ */
 const submitCodeRateLimiter = async (req, res, next) => {
-  const userId = req.user._id; 
+  const userId = req.user?._id;
+  if (!userId) {
+    return res.status(401).json({ message: "Please login first" });
+  }
+
   const redisKey = `submit_cooldown:${userId}`;
+  const COOLDOWN_SECONDS = 10;
 
   try {
-    // Check if user has a recent submission
-    const exists = await redisClient.exists(redisKey);
-    
-    if (exists) {
+    if (!redisClient || !redisClient.isOpen) {
+      // Fail-open: allow request if Redis is temporarily unavailable
+      console.warn("[RateLimiter Warn]: Redis unavailable, failing open for user:", userId);
+      return next();
+    }
+
+    // Atomic acquisition: sets key ONLY if it does not already exist
+    const acquired = await redisClient.set(redisKey, '1', {
+      EX: COOLDOWN_SECONDS,
+      NX: true
+    });
+
+    if (!acquired) {
+      // Key already exists; get remaining TTL for precise feedback
+      let remaining = COOLDOWN_SECONDS;
+      try {
+        const ttl = await redisClient.ttl(redisKey);
+        if (ttl > 0) remaining = ttl;
+      } catch (_) {
+        // Fallback to default cooldown
+      }
+
       return res.status(429).json({
-        error: 'Please wait 10 seconds before submitting again'
+        message: `Please wait ${remaining} second${remaining === 1 ? '' : 's'} before submitting again`,
+        retryAfter: remaining
       });
     }
 
-    // Set cooldown period
-    await redisClient.set(redisKey, 'cooldown_active', {
-      EX: 10, // Expire after 10 seconds
-      NX: true // Only set if not exists
-    });
-
     next();
   } catch (error) {
-    console.error('Rate limiter error:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    console.error('[RateLimiter Error]:', error.message);
+    // Fail-open to avoid service denial on transient caching errors
+    next();
   }
 };
 

@@ -42,9 +42,9 @@ const hackathonSubmissionSchema = new Schema({
 
 // Prevent duplicate submissions from the same team for the same hackathon
 hackathonSubmissionSchema.index({ hackathonId: 1, teamId: 1 }, { unique: true });
-
-//find all submissions for a hackathon to show to judges
 hackathonSubmissionSchema.index({ hackathonId: 1 });
+hackathonSubmissionSchema.index({ teamId: 1 });
+hackathonSubmissionSchema.index({ hackathonId: 1, "scores.judgeId": 1 });
 
 const HackathonSubmission = mongoose.model("hackathon_submission", hackathonSubmissionSchema);
 
